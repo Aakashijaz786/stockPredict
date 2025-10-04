@@ -1,0 +1,54 @@
+Forecasting financial instruments such as stocks, cryptocurrencies, and foreign exchange (ForEx) is a critical
+application of Artificial Intelligence. Building such systems requires not only robust data pipelines but also the
+integration of machine learning models into production-ready applications. In this assignment, we will move
+from data curation (completed in earlier tasks) to the design and implementation of a complete forecasting
+application.
+
+Figure 1: A sample stock price candle-stick ticker
+
+The application will combine:
+ A clean front-end for interaction (Flask, Node.js, React, etc.).
+ Python-based machine learning models for forecasting.
+ A backend database (MongoDB, DynamoDB, Redis, or SQL) for storing curated data and predictions that
+is updated periodically.
+ Visualization using candle-stick charts (common in financial applications) with both historical prices and
+predicted values shown on the same plot.
+The goal is to follow best practices of software engineering while building an end-to-end FinTech application.
+
+1
+
+2 Assignment Task
+Your task is to develop a complete forecasting application for a stock, cryptocurrency, or ForEx instrument of
+your choice.
+The application must include the following components:
+1. Front-end: A web interface (Flask, Node.js, React, or equivalent) where users can select a financial
+instrument and forecast horizon (e.g., 1hr, 3hrs, 24hrs, 72hrs).
+2. Back-end: A database of your choice (MongoDB, DynamoDB, Redis, or SQL) to store historical data,
+curated datasets, and generated predictions.
+3. Forecasting Logic:
+ Implement forecasting models in Python.
+ You must experiment with both traditional techniques (ARIMA, Moving Averages, VAR, etc.)
+and neural techniques (LSTMs, GRUs, Transformers).
+ Proprietary LLMs or paid APIs behind paywalls are not allowed; use only open-source libraries.
+ You are encouraged to build ensembles that combine multiple models for improved performance.
+4. Visualization:
+ Display historical price data using a candlestick chart (OHLC).
+ Overlay the forecasted values on the same chart.
+ Users should be able to see the forecast horizon they selected.
+5. Software Engineering Practices:
+ Use proper version control (Git).
+ Modularize code into front-end, back-end, and ML components.
+ Document your design and architecture decisions.
+ Write unit tests for critical parts of your application.
+3 Guidelines
+ You may use libraries such as pandas, scikit-learn, statsmodels, keras, pytorch, and plotly (for
+candlestick visualization).
+ Ensure that your application can run on another machine with minimal setup (use requirements.txt or
+environment.yml).
+
+ For the database, clearly define schema/collections/tables for storing historical prices, forecasts, and meta-
+data.
+
+ Clearly describe your chosen forecasting models and justify why you selected them.
+ Include performance metrics (RMSE, MAE, MAPE, or other suitable metrics) for at least two different
+models.
