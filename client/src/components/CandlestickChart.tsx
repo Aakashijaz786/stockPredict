@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { Card } from "@/components/ui/card";
-import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Area, ComposedChart } from "recharts";
+import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Area, ComposedChart, Bar } from "recharts";
 import { format } from "date-fns";
 
 export interface CandleData {
@@ -25,13 +25,54 @@ interface CandlestickChartProps {
   showForecast?: boolean;
 }
 
+const Candlestick = (props: any) => {
+  const { x, y, width, height, low, high, openClose } = props;
+  const isGrowing = openClose[1] > openClose[0];
+  const color = isGrowing ? "hsl(142 70% 55%)" : "hsl(0 70% 62%)";
+  const ratio = Math.abs(height / (openClose[0] - openClose[1]));
+
+  return (
+    <g stroke={color} fill="none" strokeWidth="1">
+      <path
+        d={`
+          M ${x},${y}
+          L ${x},${y + height}
+          L ${x + width},${y + height}
+          L ${x + width},${y}
+          L ${x},${y}
+        `}
+        fill={color}
+        fillOpacity={0.8}
+      />
+      <path
+        d={`
+          M ${x + width / 2}, ${y + (isGrowing ? height : 0)}
+          v ${(isGrowing ? -1 : 1) * Math.abs(openClose[0] - low) * ratio}
+        `}
+        stroke={color}
+        strokeWidth="1"
+      />
+      <path
+        d={`
+          M ${x + width / 2}, ${y + (isGrowing ? 0 : height)}
+          v ${(isGrowing ? 1 : -1) * Math.abs(high - openClose[1]) * ratio}
+        `}
+        stroke={color}
+        strokeWidth="1"
+      />
+    </g>
+  );
+};
+
 export default function CandlestickChart({ historicalData, forecastData, showForecast }: CandlestickChartProps) {
   const chartData = useMemo(() => {
     const historical = historicalData.map((d) => ({
       timestamp: d.timestamp,
-      price: d.close,
+      open: d.open,
       high: d.high,
       low: d.low,
+      close: d.close,
+      openClose: [d.open, d.close],
       type: "historical" as const,
     }));
 
@@ -39,13 +80,17 @@ export default function CandlestickChart({ historicalData, forecastData, showFor
       return historical;
     }
 
-    const forecast = forecastData.map((d) => ({
+    const lastHistorical = historical[historical.length - 1];
+    const forecast = forecastData.map((d, idx) => ({
       timestamp: d.timestamp,
-      price: d.predicted,
       forecast: d.predicted,
       confidenceLower: d.confidenceLower,
       confidenceUpper: d.confidenceUpper,
       type: "forecast" as const,
+      open: idx === 0 ? lastHistorical.close : forecastData[idx - 1].predicted,
+      close: d.predicted,
+      high: d.confidenceUpper || d.predicted,
+      low: d.confidenceLower || d.predicted,
     }));
 
     return [...historical, ...forecast];
@@ -74,12 +119,14 @@ export default function CandlestickChart({ historicalData, forecastData, showFor
             </>
           ) : (
             <>
-              <p className="text-sm font-mono font-semibold">Price: ${data.price?.toFixed(2)}</p>
-              {data.high && data.low && (
-                <p className="text-xs text-muted-foreground font-mono">
-                  H: ${data.high.toFixed(2)} L: ${data.low.toFixed(2)}
-                </p>
-              )}
+              <p className="text-sm font-mono">
+                <span className="text-muted-foreground">O:</span> ${data.open?.toFixed(2)}
+                <span className="ml-2 text-muted-foreground">H:</span> ${data.high?.toFixed(2)}
+              </p>
+              <p className="text-sm font-mono">
+                <span className="text-muted-foreground">L:</span> ${data.low?.toFixed(2)}
+                <span className="ml-2 text-muted-foreground">C:</span> ${data.close?.toFixed(2)}
+              </p>
             </>
           )}
         </div>
@@ -129,13 +176,10 @@ export default function CandlestickChart({ historicalData, forecastData, showFor
             </>
           )}
 
-          <Line
-            type="monotone"
-            dataKey="price"
-            stroke="hsl(142 70% 55%)"
-            strokeWidth={2}
-            dot={false}
-            connectNulls
+          <Bar
+            dataKey="openClose"
+            shape={<Candlestick />}
+            fill="none"
           />
 
           {showForecast && (
@@ -143,9 +187,9 @@ export default function CandlestickChart({ historicalData, forecastData, showFor
               type="monotone"
               dataKey="forecast"
               stroke="hsl(210 100% 65%)"
-              strokeWidth={2}
+              strokeWidth={3}
               strokeDasharray="5 5"
-              dot={false}
+              dot={{ fill: "hsl(210 100% 65%)", r: 3 }}
               connectNulls
             />
           )}
@@ -154,13 +198,17 @@ export default function CandlestickChart({ historicalData, forecastData, showFor
 
       <div className="flex items-center justify-center gap-6 mt-4">
         <div className="flex items-center gap-2">
-          <div className="w-4 h-0.5 bg-bullish"></div>
-          <span className="text-xs text-muted-foreground">Historical Price</span>
+          <div className="w-4 h-3 bg-bullish rounded-sm"></div>
+          <span className="text-xs text-muted-foreground">Bullish</span>
+        </div>
+        <div className="flex items-center gap-2">
+          <div className="w-4 h-3 bg-bearish rounded-sm"></div>
+          <span className="text-xs text-muted-foreground">Bearish</span>
         </div>
         {showForecast && (
           <>
             <div className="flex items-center gap-2">
-              <div className="w-4 h-0.5 bg-primary" style={{ borderTop: "2px dashed hsl(210 100% 65%)" }}></div>
+              <div className="w-4 h-0.5 bg-primary" style={{ borderTop: "3px dashed hsl(210 100% 65%)" }}></div>
               <span className="text-xs text-muted-foreground">Forecast</span>
             </div>
             <div className="flex items-center gap-2">

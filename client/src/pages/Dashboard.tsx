@@ -22,17 +22,25 @@ const mockInstruments: Instrument[] = [
   { symbol: "USD/JPY", name: "US Dollar / Japanese Yen", type: "forex", currentPrice: 149.82, change: 0.34, changePercent: 0.23 },
 ];
 
-const generateMockHistoricalData = (basePrice: number): CandleData[] => {
+const generateMockHistoricalData = (basePrice: number, horizon: ForecastHorizon): CandleData[] => {
   const now = Date.now();
-  const hourMs = 60 * 60 * 1000;
-  return Array.from({ length: 48 }, (_, i) => {
-    const price = basePrice + Math.sin(i / 4) * (basePrice * 0.03) + (Math.random() - 0.5) * (basePrice * 0.02);
+  const intervals = { "1h": 15, "3h": 30, "24h": 48, "72h": 72 };
+  const points = intervals[horizon];
+  const intervalMs = { "1h": 4 * 60 * 1000, "3h": 6 * 60 * 1000, "24h": 60 * 60 * 1000, "72h": 60 * 60 * 1000 }[horizon];
+
+  return Array.from({ length: points }, (_, i) => {
+    const price = basePrice + Math.sin(i / 6) * (basePrice * 0.04) + (Math.random() - 0.5) * (basePrice * 0.03);
+    const open = price + (Math.random() - 0.5) * (basePrice * 0.015);
+    const close = price + (Math.random() - 0.5) * (basePrice * 0.015);
+    const high = Math.max(open, close) + Math.random() * (basePrice * 0.02);
+    const low = Math.min(open, close) - Math.random() * (basePrice * 0.02);
+
     return {
-      timestamp: now - (48 - i) * hourMs,
-      open: price + (Math.random() - 0.5) * (basePrice * 0.01),
-      high: price + Math.random() * (basePrice * 0.015),
-      low: price - Math.random() * (basePrice * 0.015),
-      close: price + (Math.random() - 0.5) * (basePrice * 0.01),
+      timestamp: now - (points - i) * intervalMs,
+      open,
+      high,
+      low,
+      close,
       volume: Math.random() * 1000000,
     };
   });
@@ -40,17 +48,20 @@ const generateMockHistoricalData = (basePrice: number): CandleData[] => {
 
 const generateMockForecastData = (lastPrice: number, horizon: ForecastHorizon): ForecastData[] => {
   const now = Date.now();
-  const hourMs = 60 * 60 * 1000;
-  const points = { "1h": 4, "3h": 12, "24h": 24, "72h": 72 }[horizon];
+  const pointsConfig = { "1h": { count: 4, interval: 15 * 60 * 1000 }, "3h": { count: 12, interval: 15 * 60 * 1000 }, "24h": { count: 24, interval: 60 * 60 * 1000 }, "72h": { count: 72, interval: 60 * 60 * 1000 } };
+  const config = pointsConfig[horizon];
 
-  return Array.from({ length: points }, (_, i) => {
-    const trend = lastPrice * 0.001 * i;
-    const predicted = lastPrice + trend + (Math.random() - 0.5) * (lastPrice * 0.01);
+  return Array.from({ length: config.count }, (_, i) => {
+    const trendFactor = (i / config.count) * 0.02;
+    const randomWalk = (Math.random() - 0.5) * 0.01;
+    const predicted = lastPrice * (1 + trendFactor + randomWalk);
+    const confidenceRange = lastPrice * (0.015 + (i / config.count) * 0.025);
+
     return {
-      timestamp: now + (i + 1) * hourMs,
+      timestamp: now + (i + 1) * config.interval,
       predicted,
-      confidenceLower: predicted - lastPrice * 0.02,
-      confidenceUpper: predicted + lastPrice * 0.02,
+      confidenceLower: predicted - confidenceRange,
+      confidenceUpper: predicted + confidenceRange,
     };
   });
 };
@@ -65,8 +76,9 @@ const mockModelComparisons: ModelComparison[] = [
 
 export default function Dashboard() {
   const [selectedInstrument, setSelectedInstrument] = useState<Instrument>(mockInstruments[0]);
+  const [currentHorizon, setCurrentHorizon] = useState<ForecastHorizon>("24h");
   const [historicalData, setHistoricalData] = useState<CandleData[]>(() =>
-    generateMockHistoricalData(mockInstruments[0].currentPrice || 180)
+    generateMockHistoricalData(mockInstruments[0].currentPrice || 180, "24h")
   );
   const [forecastData, setForecastData] = useState<ForecastData[] | undefined>(undefined);
   const [showForecast, setShowForecast] = useState(false);
@@ -82,7 +94,7 @@ export default function Dashboard() {
 
   const handleInstrumentSelect = (instrument: Instrument) => {
     setSelectedInstrument(instrument);
-    setHistoricalData(generateMockHistoricalData(instrument.currentPrice || 180));
+    setHistoricalData(generateMockHistoricalData(instrument.currentPrice || 180, currentHorizon));
     setShowForecast(false);
     setForecastData(undefined);
   };
@@ -90,9 +102,13 @@ export default function Dashboard() {
   const handleGenerateForecast = (horizon: ForecastHorizon, model: ModelType) => {
     console.log(`Generating forecast: ${horizon} using ${model}`);
     setLoading(true);
+    setCurrentHorizon(horizon);
 
     setTimeout(() => {
-      const lastPrice = historicalData[historicalData.length - 1].close;
+      const newHistoricalData = generateMockHistoricalData(selectedInstrument.currentPrice || 180, horizon);
+      setHistoricalData(newHistoricalData);
+
+      const lastPrice = newHistoricalData[newHistoricalData.length - 1].close;
       const forecast = generateMockForecastData(lastPrice, horizon);
       setForecastData(forecast);
       setShowForecast(true);
@@ -100,11 +116,12 @@ export default function Dashboard() {
 
       const modelMetrics = mockModelComparisons.find((m) => m.model === model);
       if (modelMetrics) {
+        const variationFactor = 0.8 + Math.random() * 0.4;
         setCurrentMetrics({
           model: modelMetrics.model,
-          rmse: modelMetrics.rmse,
-          mae: modelMetrics.mae,
-          mape: modelMetrics.mape,
+          rmse: modelMetrics.rmse * variationFactor,
+          mae: modelMetrics.mae * variationFactor,
+          mape: modelMetrics.mape * variationFactor,
           trainingTime: modelMetrics.trainingTime,
         });
       }
