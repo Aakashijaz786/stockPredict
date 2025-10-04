@@ -9,11 +9,13 @@ export type ModelType = "arima" | "lstm" | "gru" | "transformer" | "ensemble";
 
 interface ForecastControlsProps {
   onGenerate: (horizon: ForecastHorizon, model: ModelType) => void;
+  onHorizonChange?: (horizon: ForecastHorizon) => void;
   loading?: boolean;
+  currentHorizon?: ForecastHorizon;
 }
 
-export default function ForecastControls({ onGenerate, loading }: ForecastControlsProps) {
-  const [horizon, setHorizon] = useState<ForecastHorizon>("24h");
+export default function ForecastControls({ onGenerate, onHorizonChange, loading, currentHorizon }: ForecastControlsProps) {
+  const [horizon, setHorizon] = useState<ForecastHorizon>(currentHorizon || "24h");
   const [model, setModel] = useState<ModelType>("lstm");
 
   const horizons: { value: ForecastHorizon; label: string }[] = [
@@ -31,6 +33,13 @@ export default function ForecastControls({ onGenerate, loading }: ForecastContro
     { value: "ensemble", label: "Ensemble" },
   ];
 
+  const handleHorizonChange = (newHorizon: ForecastHorizon) => {
+    setHorizon(newHorizon);
+    if (onHorizonChange) {
+      onHorizonChange(newHorizon);
+    }
+  };
+
   return (
     <Card className="p-4">
       <div className="flex items-center gap-4 flex-wrap">
@@ -42,7 +51,7 @@ export default function ForecastControls({ onGenerate, loading }: ForecastContro
                 key={h.value}
                 variant={horizon === h.value ? "default" : "outline"}
                 size="sm"
-                onClick={() => setHorizon(h.value)}
+                onClick={() => handleHorizonChange(h.value)}
                 data-testid={`button-horizon-${h.value}`}
               >
                 {h.label}

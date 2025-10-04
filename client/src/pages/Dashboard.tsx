@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import InstrumentSearch, { Instrument } from "@/components/InstrumentSearch";
 import PriceHeader from "@/components/PriceHeader";
 import ForecastControls, { ForecastHorizon, ModelType } from "@/components/ForecastControls";
@@ -92,9 +92,20 @@ export default function Dashboard() {
   });
   const [selectedModel, setSelectedModel] = useState<string>("lstm");
 
+  useEffect(() => {
+    const newHistoricalData = generateMockHistoricalData(selectedInstrument.currentPrice || 180, currentHorizon);
+    setHistoricalData(newHistoricalData);
+  }, [currentHorizon, selectedInstrument]);
+
   const handleInstrumentSelect = (instrument: Instrument) => {
     setSelectedInstrument(instrument);
-    setHistoricalData(generateMockHistoricalData(instrument.currentPrice || 180, currentHorizon));
+    setShowForecast(false);
+    setForecastData(undefined);
+  };
+
+  const handleHorizonChange = (horizon: ForecastHorizon) => {
+    console.log(`Horizon changed to: ${horizon}`);
+    setCurrentHorizon(horizon);
     setShowForecast(false);
     setForecastData(undefined);
   };
@@ -158,7 +169,12 @@ export default function Dashboard() {
         <PriceHeader instrument={selectedInstrument} />
       </div>
 
-      <ForecastControls onGenerate={handleGenerateForecast} loading={loading} />
+      <ForecastControls 
+        onGenerate={handleGenerateForecast} 
+        onHorizonChange={handleHorizonChange}
+        loading={loading}
+        currentHorizon={currentHorizon}
+      />
 
       <Tabs defaultValue="chart" className="w-full">
         <TabsList>

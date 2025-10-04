@@ -27,9 +27,14 @@ interface CandlestickChartProps {
 
 const Candlestick = (props: any) => {
   const { x, y, width, height, low, high, openClose } = props;
+  
+  if (!openClose || openClose.length < 2) {
+    return null;
+  }
+  
   const isGrowing = openClose[1] > openClose[0];
   const color = isGrowing ? "hsl(142 70% 55%)" : "hsl(0 70% 62%)";
-  const ratio = Math.abs(height / (openClose[0] - openClose[1]));
+  const ratio = Math.abs(height / (openClose[0] - openClose[1])) || 1;
 
   return (
     <g stroke={color} fill="none" strokeWidth="1">
@@ -76,22 +81,26 @@ export default function CandlestickChart({ historicalData, forecastData, showFor
       type: "historical" as const,
     }));
 
-    if (!showForecast || !forecastData) {
+    if (!showForecast || !forecastData || forecastData.length === 0) {
       return historical;
     }
 
     const lastHistorical = historical[historical.length - 1];
-    const forecast = forecastData.map((d, idx) => ({
-      timestamp: d.timestamp,
-      forecast: d.predicted,
-      confidenceLower: d.confidenceLower,
-      confidenceUpper: d.confidenceUpper,
-      type: "forecast" as const,
-      open: idx === 0 ? lastHistorical.close : forecastData[idx - 1].predicted,
-      close: d.predicted,
-      high: d.confidenceUpper || d.predicted,
-      low: d.confidenceLower || d.predicted,
-    }));
+    const forecast = forecastData.map((d, idx) => {
+      const prevPrice = idx === 0 ? lastHistorical.close : forecastData[idx - 1].predicted;
+      return {
+        timestamp: d.timestamp,
+        forecast: d.predicted,
+        confidenceLower: d.confidenceLower,
+        confidenceUpper: d.confidenceUpper,
+        type: "forecast" as const,
+        open: prevPrice,
+        close: d.predicted,
+        high: d.confidenceUpper || d.predicted,
+        low: d.confidenceLower || d.predicted,
+        openClose: null,
+      };
+    });
 
     return [...historical, ...forecast];
   }, [historicalData, forecastData, showForecast]);
