@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { fetchHistoricalData, requestForecast } from "@/lib/api";
 import InstrumentSearch, { Instrument } from "@/components/InstrumentSearch";
 import PriceHeader from "@/components/PriceHeader";
 import ForecastControls, { ForecastHorizon, ModelType } from "@/components/ForecastControls";
@@ -93,8 +94,29 @@ export default function Dashboard() {
   const [selectedModel, setSelectedModel] = useState<string>("lstm");
 
   useEffect(() => {
-    const newHistoricalData = generateMockHistoricalData(selectedInstrument.currentPrice || 180, currentHorizon);
-    setHistoricalData(newHistoricalData);
+    let isCancelled = false;
+    (async () => {
+      try {
+        const rows = await fetchHistoricalData(selectedInstrument.symbol);
+        if (isCancelled) return;
+        const mapped = rows
+          .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
+          .map((r) => ({
+            timestamp: new Date(r.date).getTime(),
+            open: r.open,
+            high: r.high,
+            low: r.low,
+            close: r.close,
+            volume: r.volume,
+          }));
+        if (mapped.length > 0) setHistoricalData(mapped);
+      } catch (e) {
+        // fallback to mock if API not ready
+        const newHistoricalData = generateMockHistoricalData(selectedInstrument.currentPrice || 180, currentHorizon);
+        if (!isCancelled) setHistoricalData(newHistoricalData);
+      }
+    })();
+    return () => { isCancelled = true; };
   }, [currentHorizon, selectedInstrument]);
 
   const handleInstrumentSelect = (instrument: Instrument) => {
@@ -110,34 +132,55 @@ export default function Dashboard() {
     setForecastData(undefined);
   };
 
-  const handleGenerateForecast = (horizon: ForecastHorizon, model: ModelType) => {
-    console.log(`Generating forecast: ${horizon} using ${model}`);
+  const handleGenerateForecast = async (horizon: ForecastHorizon, model: ModelType) => {
     setLoading(true);
     setCurrentHorizon(horizon);
+    try {
+      // ensure we have latest historical for the selected symbol
+      const rows = await fetchHistoricalData(selectedInstrument.symbol);
+      const mapped = rows
+        .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
+        .map((r) => ({
+          timestamp: new Date(r.date).getTime(),
+          open: r.open,
+          high: r.high,
+          low: r.low,
+          close: r.close,
+          volume: r.volume,
+        }));
+      if (mapped.length > 0) setHistoricalData(mapped);
 
-    setTimeout(() => {
-      const newHistoricalData = generateMockHistoricalData(selectedInstrument.currentPrice || 180, horizon);
-      setHistoricalData(newHistoricalData);
-
-      const lastPrice = newHistoricalData[newHistoricalData.length - 1].close;
-      const forecast = generateMockForecastData(lastPrice, horizon);
+      const result = await requestForecast(selectedInstrument.symbol, horizon, model === "arima" ? "arima" : "lstm");
+      const lastTs = mapped.length > 0 ? mapped[mapped.length - 1].timestamp : Date.now();
+      const intervalMs = horizon === "1h" ? 15 * 60 * 1000 : horizon === "3h" ? 15 * 60 * 1000 : 60 * 60 * 1000;
+      const forecast = result.values.map((p, i) => ({
+        timestamp: lastTs + (i + 1) * intervalMs,
+        predicted: p.value,
+      }));
       setForecastData(forecast);
       setShowForecast(true);
-      setLoading(false);
 
-      const modelMetrics = mockModelComparisons.find((m) => m.model === model);
-      if (modelMetrics) {
-        const variationFactor = 0.8 + Math.random() * 0.4;
+      if (result.metrics) {
         setCurrentMetrics({
-          model: modelMetrics.model,
-          rmse: modelMetrics.rmse * variationFactor,
-          mae: modelMetrics.mae * variationFactor,
-          mape: modelMetrics.mape * variationFactor,
-          trainingTime: modelMetrics.trainingTime,
+          model: model,
+          rmse: result.metrics.rmse ?? 0,
+          mae: result.metrics.mae ?? 0,
+          mape: result.metrics.mape ?? 0,
+          trainingTime: 0,
         });
       }
       setSelectedModel(model);
-    }, 1500);
+    } catch (e) {
+      // fallback to mock forecast
+      const newHistoricalData = generateMockHistoricalData(selectedInstrument.currentPrice || 180, horizon);
+      setHistoricalData(newHistoricalData);
+      const lastPrice = newHistoricalData[newHistoricalData.length - 1].close;
+      const fallback = generateMockForecastData(lastPrice, horizon);
+      setForecastData(fallback);
+      setShowForecast(true);
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleModelSelect = (model: string) => {

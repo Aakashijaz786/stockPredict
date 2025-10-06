@@ -1,6 +1,7 @@
 import express, { type Request, Response, NextFunction } from "express";
 import { registerRoutes } from "./routes";
 import { setupVite, serveStatic, log } from "./vite";
+import mongoose from "mongoose";
 
 const app = express();
 app.use(express.json());
@@ -36,15 +37,27 @@ app.use((req, res, next) => {
   next();
 });
 
+// MongoDB connection
+let mongoUri = process.env.MONGO_URI || "mongodb://localhost:27017/stockpredict";
+// If the provided URI has no database name, append a default one
+if (/^mongodb(?:\+srv)?:\/\/[^/]+$/.test(mongoUri)) {
+  mongoUri = `${mongoUri}/stockpredict`;
+}
+
+mongoose.connect(mongoUri).then(() => {
+  log("Connected to MongoDB");
+}).catch((err: unknown) => {
+  log(`Error connecting to MongoDB: ${String(err)}`);
+});
+
 (async () => {
   const server = await registerRoutes(app);
 
-  app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
-    const status = err.status || err.statusCode || 500;
-    const message = err.message || "Internal Server Error";
-
+  app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    const status = (err as any)?.status || (err as any)?.statusCode || 500;
+    const message = err instanceof Error && err.message ? err.message : "Internal Server Error";
     res.status(status).json({ message });
-    throw err;
+    throw err as any;
   });
 
   // importantly only setup vite in development and after
@@ -64,7 +77,6 @@ app.use((req, res, next) => {
   server.listen({
     port,
     host: "0.0.0.0",
-    reusePort: true,
   }, () => {
     log(`serving on port ${port}`);
   });
